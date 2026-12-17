@@ -1,6 +1,9 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.ComponentModel;
+using System.Data;
 using System.IO;
+using System.Text.RegularExpressions;
 
 namespace OpusMutatum;
 
@@ -216,7 +219,7 @@ public class TaskArgs {
     /// Gets the value (excluding quotes) of the argument following the provided `"-flag"`.
     /// Returns `""` if the flag isn't set.
     /// </summary>
-    public string GetArgumentValue(string flag) {
+    public string GetArgumentValue(string flag, TaskContext context) {
         if (flag.StartsWith("--") || !flag.StartsWith("-")) {
             // Just prevent accidental use of this function on the wrong kind of flag.
             // Keeps the flag convention consistent.
@@ -230,7 +233,10 @@ public class TaskArgs {
                     // If it's followed immediately by another flag, that wasn't an argument.
                     return "";
                 }
-                return item.Trim(['"']);
+
+                // Replace any `${VAR_NAME}` substring with the value of that variable.
+                string itemContents = item.Trim(['"']);
+                return Regex.Replace(itemContents, @"$\{[A-Z0-9_]+\}", arg => context.getVariableValue(arg.Value));
             }
             if (item == flag) {
                 isNext = true;
@@ -245,6 +251,20 @@ public class TaskArgs {
             throw new Exception("ContainsArg() can only be called with flags that look like `--flag` or `-flag`");
         }
         return RawArgs.Contains(flag);
+    }
+}
+
+public class TaskContext {
+    public Dictionary<string, string> templateParameterValues;
+    public TaskContext() {
+        templateParameterValues = new Dictionary<string, string>();
+    }
+
+    public string getVariableValue(string variableName) {
+        return templateParameterValues.GetValueOrDefault(variableName, "");
+    }
+    public void setVariableValue(string variableName, string value) {
+        templateParameterValues.Add(variableName, value);
     }
 }
 
@@ -280,6 +300,7 @@ public class Task {
     }
 
     private static readonly Dictionary<string, Command> Commands = new() {
+        { "setVar", Command.SetVar },
         { "strings", Command.Strings },
         { "intermediary", Command.Intermediary },
         { "devMerge", Command.MergeDev },
@@ -292,6 +313,7 @@ public class Task {
 }
 
 public enum Command {
+    SetVar,
     Strings,
     Intermediary,
     MergeDev,

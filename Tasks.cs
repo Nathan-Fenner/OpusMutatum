@@ -3,10 +3,23 @@ using OpusMutatum.Merging;
 using System;
 using System.IO;
 using System.IO.Compression;
+using System.Linq;
 using System.Xml.Linq;
 
 namespace OpusMutatum;
 public static class Tasks {
+
+    public static void HandleSetVar(TaskArgs args, TaskContext context) {
+        args.ValidateArgs(["-name", "-value"], "strings");
+        string name = args.GetArgumentValue("-name", context);
+        string value = args.GetArgumentValue("-value", context);
+
+        if (name != "" && name.All(c => c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_')) {
+            context.setVariableValue(name, value);
+        } else {
+            Console.WriteLine($"Variable name \"{name}\" is not valid, will not be assigned.");
+        }
+    }
     public static void HandleStrings(TaskArgs args) {
         args.ValidateArgs(["--onlyOnChange"], "strings");
         bool onlyOnChange = args.ContainsArg("--onlyOnChange");
@@ -131,10 +144,10 @@ public static class Tasks {
         Console.WriteLine();
     }
 
-    public static void HandleMergeDev(TaskArgs args) {
+    public static void HandleMergeDev(TaskArgs args, TaskContext context) {
         args.ValidateArgs(["--onlyOnChange", "--mergeXML", "-id", "-nameOverride"], "devMerge");
-        string modId = args.GetArgumentValue("-id");
-        string nameOverride = args.GetArgumentValue("-nameOverride");
+        string modId = args.GetArgumentValue("-id", context);
+        string nameOverride = args.GetArgumentValue("-nameOverride", context);
         bool onlyOnChange = args.ContainsArg("--onlyOnChange");
         bool mergeXML = args.ContainsArg("--mergeXML");
 
@@ -183,11 +196,11 @@ public static class Tasks {
         Console.WriteLine();
     }
 
-    public static void HandleRun(TaskArgs args) {
+    public static void HandleRun(TaskArgs args, TaskContext context) {
         args.ValidateArgs(["-args", "--attachDebugger"], "run");
         RunDebugger gameDebugger = new();
         if (args.ContainsArg("-args")) {
-            gameDebugger.runArgs = args.GetArgumentValue("-args").Split([' ']);
+            gameDebugger.runArgs = args.GetArgumentValue("-args", context).Split([' ']);
         }
         if (args.ContainsArg("--attachDebugger")) {
             gameDebugger.attachDebugger = true;
@@ -212,17 +225,17 @@ public static class Tasks {
         AppHosting.RunAssembly(target, gameDebugger.runArgs, debugger: gameDebugger, throwOnInternalError: true);
     }
 
-    public static void HandleCopy(TaskArgs args) {
+    public static void HandleCopy(TaskArgs args, TaskContext context) {
         args.ValidateArgs(["-from", "-to", "-toMod", "--strict"], "copy");
 
-        string pathTo = args.GetArgumentValue("-to");
+        string pathTo = args.GetArgumentValue("-to", context);
         if (args.ContainsArg("-toMod")) {
             if (args.ContainsArg("-to")) {
                 Console.WriteLine("The argument '-toMod' overwrites the argument '-to' in 'copy' task");
             }
-            pathTo = Path.Combine(Globals.Tasks.ModsDir, args.GetArgumentValue("-toMod"));
+            pathTo = Path.Combine(Globals.Tasks.ModsDir, args.GetArgumentValue("-toMod", context));
         }
-        string pathFrom = args.GetArgumentValue("-from");
+        string pathFrom = args.GetArgumentValue("-from", context);
         bool strict = args.ContainsArg("--strict");
 
         if (pathFrom == "" || pathTo == "") {
@@ -262,9 +275,9 @@ public static class Tasks {
         }
     }
 
-    public static void HandleNewMod(TaskArgs args) {
+    public static void HandleNewMod(TaskArgs args, TaskContext context) {
         args.ValidateArgs(["-name"], "newMod");
-        string name = args.GetArgumentValue("-name");
+        string name = args.GetArgumentValue("-name", context);
 
         if (name == "") {
             Console.WriteLine("Mod folder name has to be specified with -name for the 'newMod' task.");
@@ -277,10 +290,10 @@ public static class Tasks {
         Directory.CreateDirectory(path);
     }
 
-    public static void HandleExport(TaskArgs args) {
+    public static void HandleExport(TaskArgs args, TaskContext context) {
         args.ValidateArgs(["-name", "-outputPath"], "export");
-        string name = args.GetArgumentValue("-name");
-        string outputPath = args.GetArgumentValue("-outputPath");
+        string name = args.GetArgumentValue("-name", context);
+        string outputPath = args.GetArgumentValue("-outputPath", context);
 
         if (name == "") {
             Console.WriteLine("Mod folder name has to be specified with -name for the 'export' task.");
