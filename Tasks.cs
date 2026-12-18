@@ -15,7 +15,7 @@ public static class Tasks {
         string value = args.GetArgumentValue("-value", context);
 
         if (name != "" && name.All(c => c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_')) {
-            context.setVariableValue(name, value);
+            context.SetVariableValue(name, value);
         } else {
             Console.WriteLine($"Variable name \"{name}\" is not valid, will not be assigned.");
         }

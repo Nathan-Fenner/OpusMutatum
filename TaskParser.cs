@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Data;
 using System.IO;
+using System.Linq;
 using System.Text.RegularExpressions;
 
 namespace OpusMutatum;
@@ -236,7 +237,9 @@ public class TaskArgs {
 
                 // Replace any `${VAR_NAME}` substring with the value of that variable.
                 string itemContents = item.Trim(['"']);
-                return Regex.Replace(itemContents, @"$\{[A-Z0-9_]+\}", arg => context.getVariableValue(arg.Value));
+                return Regex.Replace(itemContents, "\\$\\{([A-Z0-9_]+)\\}", arg => {
+                    return context.GetVariableValue(arg.Groups[1].Value);
+                });
             }
             if (item == flag) {
                 isNext = true;
@@ -260,10 +263,10 @@ public class TaskContext {
         templateParameterValues = new Dictionary<string, string>();
     }
 
-    public string getVariableValue(string variableName) {
+    public string GetVariableValue(string variableName) {
         return templateParameterValues.GetValueOrDefault(variableName, "");
     }
-    public void setVariableValue(string variableName, string value) {
+    public void SetVariableValue(string variableName, string value) {
         templateParameterValues.Add(variableName, value);
     }
 }
