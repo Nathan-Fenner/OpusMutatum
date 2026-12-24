@@ -18,10 +18,10 @@ public static class Globals {
     };
     public static OS OperatingSystem = OS.Windows;
 
-    public static string PathToOutput = "modded";
-    public static string PathToTemporaryOutput = "modded/temp";
+    public static string PathToOutput;
+    public static string PathToTemporaryOutput;
 
-    public static string PathToLightningExe = "Lightning.exe";
+    public static string PathToLightningExe;
 
     public static string PathToLightning = "Lightning.dll";
     public static string PathToIntermediaryLightning = "IntermediaryLightning.dll";
@@ -155,7 +155,26 @@ public static class Globals {
     public static void RunAndWaitDotnet(string argsString, RunDebugger debugger = null, bool throwOnInternalError = false) {
 
         if (Environment.GetEnvironmentVariables() != null && Environment.GetEnvironmentVariables().Contains("Path")) {
-            var exePath = Environment.GetEnvironmentVariable("Path").Split(";").Single(path => path.EndsWith("dotnet\\") || path.EndsWith("dotnet/") || path.EndsWith("dotnet"));
+            var exePathCandidates = Environment.GetEnvironmentVariable("Path").Split(";").Where(path => path.EndsWith("dotnet\\") || path.EndsWith("dotnet/") || path.EndsWith("dotnet")).ToList();
+            if (exePathCandidates.Count() == 0) {
+                throw new InternalProcessError("Your PATH does not contain any dotnet executable");
+            }
+
+            if (exePathCandidates.Count() >= 2) {
+                Console.WriteLine($"You have multiple 'dotnet' executables on your PATH ({exePathCandidates.Count()} found)");
+                // If there are two paths, one of which in "Program Files" and one in "Program Files (x86)", remove the (x86) one arbitrarily.
+                Func<String, bool> isX86Specific = path => path.Contains("\\Program Files (x86)\\");
+                if (exePathCandidates.Any(isX86Specific) && !exePathCandidates.All(isX86Specific)) {
+                    Console.WriteLine($"Skipping {exePathCandidates.Where(isX86Specific).Count()} 'dotnet' paths in 'Program Files (x86)' (usually the other one will work)");
+                    exePathCandidates = exePathCandidates.Where(path => !isX86Specific(path)).ToList();
+                }
+            }
+
+            if (exePathCandidates.Count() >= 2) {
+                throw new InternalProcessError($"Your PATH contains multiple dotnet executables: {string.Join(", ", exePathCandidates.Select(path => $"\"{path}\""))}");
+            }
+
+            var exePath = exePathCandidates[0];
             exePath = Directory.EnumerateDirectories(exePath).SingleOrDefault(path => path.EndsWith("x64"), exePath);
             exePath = Directory.EnumerateFiles(exePath).Single(path => Path.GetFileName(path) == "dotnet.exe");
 

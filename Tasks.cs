@@ -1,6 +1,7 @@
 ﻿using Mono.Cecil;
 using OpusMutatum.Merging;
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Xml.Linq;
@@ -69,13 +70,16 @@ public static class Tasks {
         Console.WriteLine("Creating symlinks...");
         ContentHandling.CreateContentSymlinks();
 
+        // steam is stupid and looks in cwd instead of where the executable is
         if (!File.Exists("steam_appid.txt")){
             var file = File.CreateText("steam_appid.txt");
             file.Write("558990");
             file.Flush();
             file.Close();
         }
-        string[] dependecyDlls = [
+        
+        // todo: handle this better
+        string[] dependencyDlls = [
             "libogg-0.dll",
             "libpng16-16.dll",
             "libvorbis-0.dll",
@@ -85,9 +89,10 @@ public static class Tasks {
             "SDL2_image.dll",
             "steam_api64.dll"
         ];
-        foreach (var file in dependecyDlls) {
-            if (!File.Exists(Path.Combine(Globals.PathToOutput, file)) && File.Exists(file))
-                File.Copy(file, Path.Combine(Globals.PathToOutput, file));
+        foreach (var file in dependencyDlls) {
+            string dependencyPath = Path.Combine(Globals.Tasks.VanillaGameDir, file);
+            if (!File.Exists(Path.Combine(Globals.PathToOutput, file)) && File.Exists(dependencyPath))
+                File.Copy(dependencyPath, Path.Combine(Globals.PathToOutput, file));
         }
         Console.WriteLine();
     } // TODO: add caching
@@ -229,6 +234,11 @@ public static class Tasks {
             Console.WriteLine("Both -to and -from have to be specified for the 'copy' task.");
             return;
         }
+        
+        string tasksFolder = Path.GetDirectoryName(Path.Combine(Directory.GetCurrentDirectory(), TaskParser.TasksPath));
+        pathFrom = Path.Combine(tasksFolder, pathFrom);
+        pathTo = Path.Combine(tasksFolder, pathTo);
+        
         if (!Directory.Exists(pathTo)) {
             Directory.CreateDirectory(pathTo);
         }
@@ -278,10 +288,11 @@ public static class Tasks {
     }
 
     public static void HandleExport(TaskArgs args) {
-        args.ValidateArgs(["-name", "-outputPath"], "export");
+        args.ValidateArgs(["-name", "-outputPath", "-outputName", "-only"], "export");
         string name = args.GetArgumentValue("-name");
         string outputPath = args.GetArgumentValue("-outputPath");
-
+        string outputName = args.GetArgumentValue("-outputName");
+        string only = args.GetArgumentValue("-only");
         if (name == "") {
             Console.WriteLine("Mod folder name has to be specified with -name for the 'export' task.");
             return;
@@ -292,23 +303,62 @@ public static class Tasks {
         }
 
         var task = System.Threading.Tasks.Task.Run(async () => {
+            string tasksFolder = Path.GetDirectoryName(Path.Combine(Directory.GetCurrentDirectory(), TaskParser.TasksPath));
+            outputPath = Path.Combine(tasksFolder, outputPath);
+            
             string path = Path.Combine(outputPath, name);
             string modPath = Path.Combine(Globals.Tasks.ModsDir, name);
             if (Directory.Exists(path)) Directory.Delete(path, recursive: true);
             Console.WriteLine("[Exporter] Started exporting mod: " + name);
             Directory.CreateDirectory(path);
             try {
-
-                var allDirectories = Directory.GetDirectories(modPath, "*", SearchOption.AllDirectories);
-                foreach (string dir in allDirectories) {
-                    string dirToCreate = dir.Replace(modPath, path);
-                    Directory.CreateDirectory(dirToCreate);
-                }
                 var allFiles = Directory.GetFiles(modPath, "*.*", SearchOption.AllDirectories);
-                foreach (string filePath in allFiles) {
-                    File.Copy(filePath, filePath.Replace(modPath, path), true);
-                }
+                HashSet<string> copiedFiles = [];
+                
+                // mediocre glob parser because i don't want to pull in a random extension library
+                string[] globs = (only ?? "**/*.*").Replace("\\", "/").Split(";");
+                foreach (string glob in globs) {
+                    if (string.IsNullOrEmpty(glob))
+                        continue;
 
+                    string[] parts = glob.Split("/");
+                    string[] matchDirectories = parts[..^1]; string matchFileName = parts[^1];
+                    bool matchExtraDirectories = false;
+                    if (matchDirectories.Length >= 1 && matchDirectories[^1] == "**") {
+                        matchDirectories = matchDirectories[..^1];
+                        matchExtraDirectories = true;
+                    }
+                    
+                    foreach (string filePath in allFiles) {
+                        if (copiedFiles.Contains(filePath))
+                            continue;
+                        
+                        string relativeFilePath = Path.GetRelativePath(modPath, filePath);
+                        string directory = Path.GetDirectoryName(relativeFilePath);
+                        string fileName = Path.GetFileName(relativeFilePath);
+
+                        string[] directories = string.IsNullOrEmpty(directory) ? [] : directory.Split(Path.DirectorySeparatorChar);
+                        bool matchesDirectory = true;
+                        for (int i = 0; i < matchDirectories.Length; i++) {
+                            if (i < directories.Length && directories[i].MatchesWithWildcards(matchDirectories[i]))
+                                continue;
+                            
+                            matchesDirectory = false;
+                            break;
+                        }
+                        if (!matchExtraDirectories && directories.Length > matchDirectories.Length)
+                            matchesDirectory = false;
+                        bool matchesFilename = fileName.MatchesWithWildcards(matchFileName);
+                        if (!matchesDirectory || !matchesFilename)
+                            continue;
+                        
+                        string newFilePath = Path.Combine(path, relativeFilePath);
+                        Directory.CreateDirectory(Path.GetDirectoryName(newFilePath));
+                        File.Copy(filePath, newFilePath, true);
+                        
+                        copiedFiles.Add(filePath);
+                    }
+                }
 
                 ModMeta mod;
                 string metaPath = Path.Combine(path, ModLoader.modMetaFileName);
@@ -344,7 +394,8 @@ public static class Tasks {
                     File.Delete(metaPath);
                 mod.Serialize(metaPath);
 
-                string zipPath = Path.Combine(outputPath, name + "_" + mod.Version.ToString() + ".zip");
+                string zipName = (outputName ?? name + "_{version}.zip").Replace("{version}", mod.Version.ToString());
+                string zipPath = Path.Combine(outputPath, zipName);
                 if (File.Exists(zipPath)) File.Delete(zipPath);
                 ZipFile.CreateFromDirectory(path, zipPath);
                 Console.WriteLine("[Exporter] Finished mod: " + name);
