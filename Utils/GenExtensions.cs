@@ -1,4 +1,6 @@
-﻿using System.Collections.Generic;
+using System;
+using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
 
@@ -15,6 +17,8 @@ namespace OpusMutatum {
 			return source.Count() == 0 ? null : source.Single();
 		}
 
+		public static string EscapePath(this string path)
+			=> Path.GetFullPath(path).Replace(" ", "\\ "); // todo: does anything else need escaping?
 		public static bool MatchesWithWildcards(this string s, string pattern)
 			=> new Regex("^" + Regex.Escape(pattern).Replace(@"\*", ".*") + "$", RegexOptions.Singleline).IsMatch(s);
 	}
