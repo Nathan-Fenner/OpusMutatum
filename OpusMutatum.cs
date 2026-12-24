@@ -1,4 +1,5 @@
 ﻿using OpusMutatum.Merging;
+using OpusMutatum.Utils;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -124,6 +125,7 @@ public static class OpusMutatum {
                     break;
             }
         }
+        if (Globals.OperatingSystem == Globals.OS.Windows) WindowsConsoleFixer.MakeMyWindowsConsoleBehave();
     }
 
     private static void RunTask(Task task) {
